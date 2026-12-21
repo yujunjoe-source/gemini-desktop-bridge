@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini Desktop Bridge — 让你的 Gemini Desktop 成为后台 MCP Worker</title>
+  <style>
+    :root {
+      --bg: #0b0d14;
+      --card: rgba(255, 255, 255, 0.045);
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f3f5f9;
+      --muted: #9aa4b2;
+      --blue: #4c8dff;
+      --purple: #9b6dff;
+      --green: #34d399;
+      --amber: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      background: radial-gradient(1200px 600px at 50% -10%, rgba(76,141,255,0.22), transparent 60%),
+                  radial-gradient(900px 500px at 85% 20%, rgba(155,109,255,0.16), transparent 55%),
+                  var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+    /* Nav */
+    nav {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 22px 0; border-bottom: 1px solid var(--border);
+    }
+    .brand { font-weight: 700; font-size: 18px; letter-spacing: -0.3px; display: flex; align-items: center; gap: 8px; }
+    .spark { background: linear-gradient(135deg, var(--blue), var(--purple)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-size: 20px; }
+    .nav-links { display: flex; gap: 22px; font-size: 14px; color: var(--muted); }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    /* Hero */
+    .hero { text-align: center; padding: 84px 0 60px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      background: rgba(76,141,255,0.12); border: 1px solid rgba(76,141,255,0.35);
+      color: #b7d2ff; font-size: 13px; margin-bottom: 24px;
+    }
+    h1 {
+      font-size: clamp(34px, 5vw, 54px); font-weight: 800; letter-spacing: -1.2px; line-height: 1.15;
+      margin-bottom: 20px;
+    }
+    .grad { background: linear-gradient(90deg, #60a5fa, #a78bfa, #34d399); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .subtitle { max-width: 700px; margin: 0 auto 34px; font-size: 17px; color: var(--muted); }
+    .cta-row { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 13px 24px; border-radius: 12px;
+      font-weight: 600; font-size: 15px; transition: transform .15s ease, opacity .15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); text-decoration: none; }
+    .btn-primary { background: linear-gradient(135deg, var(--blue), var(--purple)); color: #fff; box-shadow: 0 8px 28px rgba(76,141,255,0.3); }
+    .btn-ghost { background: var(--card); border: 1px solid var(--border); color: var(--text); }
+
+    /* Section */
+    section { padding: 56px 0; }
+    .sec-title { font-size: 28px; font-weight: 700; margin-bottom: 10px; letter-spacing: -0.5px; }
+    .sec-desc { color: var(--muted); margin-bottom: 32px; font-size: 15px; }
+
+    /* Cards */
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px;
+      backdrop-filter: blur(10px);
+    }
+    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .icon { font-size: 24px; }
+    .badge { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+    .badge-ok { background: rgba(52,211,153,0.14); color: var(--green); border: 1px solid rgba(52,211,153,0.3); }
+    .badge-warn { background: rgba(251,191,36,0.14); color: var(--amber); border: 1px solid rgba(251,191,36,0.3); }
+    .card h3 { font-size: 17px; margin-bottom: 8px; }
+    .card p { font-size: 14px; color: var(--muted); }
+
+    /* Code block */
+    .code-box {
+      background: #06080d; border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 20px; position: relative; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; color: #dbeafe;
+    }
+    .copy-btn {
+      position: absolute; top: 12px; right: 12px; background: rgba(255,255,255,0.08);
+      border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 5px 10px;
+      font-size: 12px; cursor: pointer;
+    }
+    .copy-btn:hover { background: rgba(255,255,255,0.15); }
+
+    /* Flow */
+    .flow {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px;
+    }
+    .step-node { flex: 1; min-width: 170px; text-align: center; padding: 14px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); }
+    .step-node strong { display: block; margin-bottom: 4px; font-size: 14px; }
+    .step-node span { font-size: 12px; color: var(--muted); }
+    .arrow { color: var(--blue); font-weight: 700; font-size: 18px; }
+
+    /* Prompts */
+    .prompt-list { display: grid; gap: 12px; }
+    .prompt-item {
+      background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--blue);
+      border-radius: 12px; padding: 16px 20px; font-size: 14.5px;
+    }
+    .prompt-item b { color: #93c5fd; display: block; margin-bottom: 4px; font-size: 13px; }
+
+    footer {
+      border-top: 1px solid var(--border); padding: 36px 0 48px; text-align: center;
+      color: var(--muted); font-size: 13px; margin-top: 32px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <nav>
+      <div class="brand"><span class="spark">✦</span> Gemini Desktop Bridge</div>
+      <div class="nav-links">
+        <a href="#features">核心能力</a>
+        <a href="#install">2 分钟安装</a>
+        <a href="#prompts">口令示例</a>
+        <a href="#safety">安全与多账号</a>
+        <a href="https://github.com/yujunjoe-source/gemini-desktop-bridge" target="_blank">GitHub ↗</a>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <div class="pill">✦ macOS 原生 MCP · 零 API Key · 后台静默无感运行</div>
+      <h1>把你的 <span class="grad">Gemini Desktop</span><br/>变成 AI Agent 的后台超级 Worker</h1>
+      <p class="subtitle">
+        无需额外购买 API 额度，不逆向私有接口，不读取登录凭据。通过 macOS 原生 Accessibility 与本地队列，让 Antigravity、Codex、Claude Code、Cursor 直接异步调度 Gemini Desktop 干重活。
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#install">🚀 2 分钟一键安装</a>
+        <a class="btn btn-ghost" href="https://github.com/yujunjoe-source/gemini-desktop-bridge" target="_blank">⭐ 查看 GitHub 源码</a>
+      </div>
+    </header>
+
+    <section>
+      <div class="flow">
+        <div class="step-node"><strong>你的 AI 助手</strong><span>Antigravity / Codex / Claude Code / Cursor</span></div>
+        <div class="arrow">→</div>
+        <div class="step-node"><strong>标准 stdio MCP</strong><span>bridge.py mcp + 原子 JSON 队列</span></div>
+        <div class="arrow">→</div>
+        <div class="step-node"><strong>常驻后台 Worker</strong><span>macOS LaunchAgent 静默执行</span></div>
+        <div class="arrow">→</div>
+        <div class="step-node"><strong>Gemini Desktop</strong><span>原生 AX / PDFKit / 剪贴板保护</span></div>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2 class="sec-title">6 大实机跑通的全自动能力</h2>
+      <p class="sec-desc">把 Gemini Desktop 放进 macOS「桌面 2」，你在「桌面 1」写代码，全程零弹窗、不抢焦点。</p>
+      <div class="grid">
+        <div class="card">
+          <div class="card-top"><span class="icon">🔬</span><span class="badge badge-ok">100% 全自动</span></div>
+          <h3>专用 Deep Research</h3>
+          <p>自动打开官方 Deep Research 入口、自动点击「开始研究」，跑完后直接从 Canvas 提取完整万字深度报告，零剪贴板干扰。</p>
+        </div>
+        <div class="card">
+          <div class="card-top"><span class="icon">📑</span><span class="badge badge-ok">100% 全自动</span></div>
+          <h3>批量多 PDF 交叉分析</h3>
+          <p>原生 macOS PDFKit 本地逐页抽取并带精确页码，后台静默发送给 Gemini 交叉核算，零权限弹窗、100% 物理只读。</p>
+        </div>
+        <div class="card">
+          <div class="card-top"><span class="icon">🔍</span><span class="badge badge-ok">100% 全自动</span></div>
+          <h3>完整代码库只读盲审</h3>
+          <p>自动带相对路径与行号只读打包源码，跨模型揪出隐蔽逻辑 Bug，绝不修改你仓库里的任何一个字节。</p>
+        </div>
+        <div class="card">
+          <div class="card-top"><span class="icon">🎨</span><span class="badge badge-ok">100% 全自动</span></div>
+          <h3>2048×2048 高清生图</h3>
+          <p>Standard 模式自动生图并原生导出 PNG 到指定任务目录，导出前后自动完整备份与恢复你的系统剪贴板。</p>
+        </div>
+        <div class="card">
+          <div class="card-top"><span class="icon">🌐</span><span class="badge badge-ok">100% 全自动</span></div>
+          <h3>公开网络调研与评审</h3>
+          <p>Standard / Task 双模式自动联网检索并附带真实 URL 来源与日期，长文本分析直接落盘 Markdown。</p>
+        </div>
+        <div class="card">
+          <div class="card-top"><span class="icon">🎬</span><span class="badge badge-warn">生成自动 · 点一次保存</span></div>
+          <h3>视频生成（诚实边界）</h3>
+          <p>自动发起视频生成并等待完成；遵守 macOS 保存面板沙箱安全边界，生成后提醒你顺手点一下「保存」。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2 class="sec-title">2 分钟一键安装（macOS）</h2>
+      <p class="sec-desc">需要 macOS、已登录的官方 Gemini Desktop、Python 3.9+ 与 Xcode Command Line Tools。</p>
+      <div class="code-box">
+        <button class="copy-btn" onclick="copyCode(this)">复制</button>
+<pre>git clone https://github.com/yujunjoe-source/gemini-desktop-bridge.git
+cd gemini-desktop-bridge
+chmod +x install.sh
+./install.sh</pre>
+      </div>
+      <p class="sec-desc" style="margin-top:16px;">
+        安装脚本会自动编译原生工具、配置开机常驻服务，并引导你把 <code>gemini-ax</code> 和 <code>media-export</code> 拖进「系统设置 → 辅助功能」。装完随时可运行 <code>python3 -B ~/.local/share/gemini-desktop-bridge/bridge.py doctor</code> 一键体检，或运行 <code>uninstall.sh</code> 干净卸载。
+      </p>
+    </section>
+
+    <section id="prompts">
+      <h2 class="sec-title">小白直接照抄的 4 句口令</h2>
+      <p class="sec-desc">接好 MCP 后不用背参数，直接这样跟你的 Antigravity / Codex / Claude Code 说：</p>
+      <div class="prompt-list">
+        <div class="prompt-item"><b>深度调研</b>“用 gemini-desktop 的 deep_research 帮我深度调研 2026 年主流开源本地向量数据库的架构对比，跑完把报告发给我，期间你先继续写代码。”</div>
+        <div class="prompt-item"><b>批量 PDF 核对</b>“把这 3 份 PDF 通过 gemini-desktop 的 input_files 丢给它，交叉核对一下金额并标出每一项对应的页码。”</div>
+        <div class="prompt-item"><b>只读代码盲审</b>“用 gemini-desktop 的 input_dir 只读审查 /path/to/my-repo，找出所有边界 Bug 和精确行号。”</div>
+        <div class="prompt-item"><b>高清配图落盘</b>“让 gemini-desktop 走 standard 模式画一张极简科技风封面图，自动导出为 cover.png。”</div>
+      </div>
+    </section>
+
+    <section id="safety">
+      <h2 class="sec-title">安全底线与多 Google 账号切换</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>🔒 绝不碰凭据、绝不静默扩权</h3>
+          <p>纯本机 stdio 通信，不开 HTTP 端口、不读 Cookie/Token/Keychain，绝不自动点击隐私授权、文件夹控制或支付弹窗，自动拦截敏感目录输入。</p>
+        </div>
+        <div class="card">
+          <h3>🔄 限额感知 + 手动切号无缝恢复</h3>
+          <p>检测到账号达限时自动标记 <code>quota_exceeded</code> 并安全暂停 Worker，不死循环重试；你在 Gemini Desktop 手动切到另一个账号后调用 <code>resume</code> 即可无缝接着跑。</p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      MIT License · <a href="https://github.com/yujunjoe-source/gemini-desktop-bridge" target="_blank">yujunjoe-source/gemini-desktop-bridge</a> · Built for Agent-to-Agent Workflows
+    </footer>
+  </div>
+
+  <script>
+    function copyCode(btn) {
+      const text = btn.nextElementSibling.innerText;
+      navigator.clipboard.writeText(text).then(() => {
+        btn.innerText = '已复制 ✓';
+        setTimeout(() => btn.innerText = '复制', 1800);
+      });
+    }
+  </script>
+</body>
+</html>

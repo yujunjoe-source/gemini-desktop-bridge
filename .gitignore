@@ -1,0 +1,17 @@
+# Runtime queue, job logs, responses, and artifacts (NEVER commit!)
+spool/
+*.log
+
+# Compiled native macOS helpers
+gemini-ax
+media-export
+pdf-extract
+video-export
+
+# Generated user-specific launchd files
+launchd/*.plist
+
+# Python & macOS junk
+__pycache__/
+*.pyc
+.DS_Store
