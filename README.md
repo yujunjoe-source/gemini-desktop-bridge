@@ -2,7 +2,7 @@
 
 # ✦ Gemini Desktop Bridge
 
-### 把你 Mac 上已登录的官方 Gemini Desktop，变成任何 AI Agent 都能直接调度的后台 MCP Worker
+### 架在「编程 Agent」与「官方 Gemini Desktop」之间的 MCP 桥梁 — 让两边订阅能力与可用权益都不再闲置
 
 [![macOS](https://img.shields.io/badge/macOS-13%2B-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/yujunjoe-source/gemini-desktop-bridge)
 [![MCP](https://img.shields.io/badge/MCP-stdio%20%7C%20JSON--RPC%202.0-4285F4?style=for-the-badge)](https://modelcontextprotocol.io/)
@@ -17,9 +17,12 @@
 
 ---
 
-> **一句话说人话**：你已经买了 Google AI Pro / 在用 Gemini Desktop，却还得自己切窗口点来点去？装上 **Gemini Desktop Bridge**，你的 **Antigravity / Codex / Claude Code / Cursor** 就能在后台安静地把 **Deep Research 万字调研、批量多 PDF 交叉核算、完整代码库只读审查、2048×2048 高清生图** 全部派给 Gemini Desktop 异步干完并自动回收，**不花额外 API 钱，不弹窗打扰你写代码**。
+> **🌉 为什么叫 `Bridge（桥梁）`？**
+> 很多订阅了 **Google AI Pro** 的开发者同时在用两套产品：一边是 **Antigravity / Codex / Claude Code** 等编程 Agent（写代码、改重构、跑 Debug，额度非常珍贵）；另一边是官方 **Gemini Desktop** 桌面端（自带 Deep Research、超长上下文读 PDF/代码、高清生图等权益，但平时只能手动切窗口操作，常常白白闲置）。
 >
-> **English TL;DR**: Turn your signed-in **Gemini Desktop (macOS)** app into a background-persistent **MCP Worker** for Antigravity, Codex, Claude Code, Cursor, or any stdio MCP client. Built purely on native macOS Accessibility (`AXUIElement`), `PDFKit`, and a local atomic JSON queue — no API keys, no private endpoints, no cookie/token scraping.
+> **`Gemini Desktop Bridge` 就是把这两边连通的桥梁**：让你的编程 Agent 专注于写代码、拆任务和决策，把**深度调研、多 PDF 核对、大仓库只读盲审、高清配图**这些独立重活，通过标准 MCP 异步卸载给你已登录的官方 Gemini Desktop——**把两边的产品能力与正常订阅权益都充分用起来，不花额外 API 钱，不弹窗打扰你写代码**。*(注：具体额度归属与限制以 Google 官方产品规则为准，本工具绝不绕过任何配额或授权限制。)*
+>
+> **English TL;DR**: Many **Google AI Pro** subscribers use both coding agents (Antigravity / Codex / Claude Code) and the official **Gemini Desktop** app, leaving desktop capabilities (Deep Research, long-context PDF/code analysis, image generation) underutilized because they require manual clicking. **Gemini Desktop Bridge** bridges the two via standard local stdio MCP — letting your coding agent offload standalone heavy tasks to your signed-in Gemini Desktop app silently in the background. Zero API keys, zero private endpoints, zero credential scraping.
 
 ---
 
