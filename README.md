@@ -173,6 +173,9 @@ flowchart LR
 - [ ] **Windows Driver**（UI Automation / Playwright CDP，欢迎 PR）
 - [ ] **Linux Driver**（Playwright CDP 复用用户已登录本地浏览器，欢迎 PR）
 
+### 👑 推荐搭配：上层多模型首席架构师编排
+想要把 `gemini-desktop-bridge` 与你的 **Claude Code / Codex / GLM / DeepSeek / Cursor / Antigravity** 自动编排成一支并行协作、异构交叉互审的 AI 开发团队？欢迎搭配同系列开源项目 👉 **[Agent Architect (`/architect`)](https://github.com/yujunjoe-source/agent-architect)**（内置 [30 秒在线可视化配置器](https://yujunjoe-source.github.io/agent-architect/)）！
+
 ---
 
 <div align="center">
