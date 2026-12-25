@@ -77,10 +77,37 @@ static NSString *topConversationID(AXUIElementRef app) {
     if(top) CFRelease(top);
     return cid;
 }
+static void bringToFront(NSRunningApplication *a, AXUIElementRef app) {
+    if (!a) return;
+    NSTask *t=[NSTask new];
+    t.executableURL=[NSURL fileURLWithPath:@"/usr/bin/open"];
+    t.arguments=@[@"-a", @"Gemini"];
+    [t launchAndReturnError:nil];
+    [t waitUntilExit];
+    AXUIElementRef w=win(app);
+    if (w) {
+        AXUIElementPerformAction(w, kAXRaiseAction);
+        CFRelease(w);
+    }
+    [NSThread sleepForTimeInterval:0.35];
+}
+static void clickCenter(AXUIElementRef e) {
+    if (!e) return;
+    AXValueRef posV = (__bridge AXValueRef)attr(e, kAXPositionAttribute);
+    AXValueRef sizV = (__bridge AXValueRef)attr(e, kAXSizeAttribute);
+    CGPoint p = CGPointZero; CGSize s = CGSizeZero;
+    if (posV && sizV && AXValueGetValue(posV, kAXValueCGPointType, &p) && AXValueGetValue(sizV, kAXValueCGSizeType, &s)) {
+        CGPoint c = CGPointMake(p.x + s.width/2.0, p.y + s.height/2.0);
+        CGEventRef dn = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseDown, c, kCGMouseButtonLeft);
+        CGEventRef up = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseUp, c, kCGMouseButtonLeft);
+        CGEventPost(kCGHIDEventTap, dn); CGEventPost(kCGHIDEventTap, up);
+        CFRelease(dn); CFRelease(up);
+    }
+}
 static NSString *pasteFiles(AXUIElementRef app, NSRunningApplication *geminiApp, AXUIElementRef field, NSArray<NSString *> *paths) {
-    NSMutableArray *urls=[NSMutableArray array];
-    for(NSString *p in paths) if(p.length) [urls addObject:[NSURL fileURLWithPath:p]];
-    if(!urls.count) return nil;
+    NSMutableArray<NSString *> *valid=[NSMutableArray array];
+    for(NSString *p in paths) if(p.length) [valid addObject:p];
+    if(!valid.count) return nil;
     NSPasteboard *pb=NSPasteboard.generalPasteboard;
     NSInteger oldCount=pb.changeCount;
     NSMutableArray *saved=[NSMutableArray array];
@@ -93,31 +120,55 @@ static NSString *pasteFiles(AXUIElementRef app, NSRunningApplication *geminiApp,
         [saved addObject:it];
     }
     if(pb.changeCount!=oldCount) return @"clipboard_changed_before_paste";
-    [geminiApp activateWithOptions:0];
-    [NSThread sleepForTimeInterval:0.25];
-    AXUIElementSetAttributeValue(field,kAXFocusedAttribute,kCFBooleanTrue);
-    [NSThread sleepForTimeInterval:0.15];
-    [pb clearContents];
-    if(![pb writeObjects:urls]) return @"clipboard_write_failed";
-    NSInteger pasteCount=pb.changeCount;
-    [NSThread sleepForTimeInterval:0.15];
-    sendKey(9, kCGEventFlagMaskCommand); // Cmd+V
-    [NSThread sleepForTimeInterval:1.2];
-    if(pb.changeCount==pasteCount) {
+    NSString *errMsg=nil;
+    NSInteger lastPasteCount=oldCount;
+    for(NSString *p in valid) {
+        NSURL *u=[NSURL fileURLWithPath:p];
+        bringToFront(geminiApp, app);
+        clickCenter(field);
+        AXUIElementSetAttributeValue(field,kAXFocusedAttribute,kCFBooleanTrue);
+        [NSThread sleepForTimeInterval:0.25];
+        [pb clearContents];
+        if(![pb writeObjects:@[u]]) { errMsg=@"clipboard_write_failed"; break; }
+        lastPasteCount=pb.changeCount;
+        [NSThread sleepForTimeInterval:0.15];
+        sendKey(9, kCGEventFlagMaskCommand); // Cmd+V
+        [NSThread sleepForTimeInterval:1.2];
+        NSString *fname=[p lastPathComponent];
+        NSString *stem=[fname stringByDeletingPathExtension];
+        BOOL (^isChip)(AXUIElementRef)=^BOOL(AXUIElementRef e){
+            NSString *d=desc(e), *h=S(attr(e,kAXHelpAttribute));
+            return contains(d,fname)||contains(d,stem)||contains(h,fname)||contains(h,stem);
+        };
+        AXUIElementRef chip=waitFind(app,isChip,15);
+        if(!chip) { errMsg=[@"chip_not_found:" stringByAppendingString:fname]; break; }
+        NSString *cd=desc(chip);
+        if(contains(cd,@"重新尝试上传")||contains(cd,@"Retry")) {
+            AXUIElementPerformAction(chip,kAXPressAction);
+            CFRelease(chip);
+            NSDate *rdl=[NSDate dateWithTimeIntervalSinceNow:12];
+            BOOL ok=NO;
+            do {
+                [NSThread sleepForTimeInterval:0.5];
+                AXUIElementRef w2=win(app);
+                AXUIElementRef c2=find(w2,isChip);
+                if(w2) CFRelease(w2);
+                if(c2) {
+                    NSString *cd2=desc(c2);
+                    CFRelease(c2);
+                    if(!contains(cd2,@"重新尝试上传") && !contains(cd2,@"Retry")) { ok=YES; break; }
+                }
+            } while([rdl timeIntervalSinceNow]>0);
+            if(!ok) { errMsg=[@"upload_failed:" stringByAppendingString:fname]; break; }
+        } else {
+            CFRelease(chip);
+        }
+    }
+    if(pb.changeCount==lastPasteCount) {
         [pb clearContents];
         if(saved.count) [pb writeObjects:saved];
     }
-    for(NSString *p in paths) {
-        if(!p.length) continue;
-        NSString *fname=[p lastPathComponent];
-        NSString *stem=[fname stringByDeletingPathExtension];
-        AXUIElementRef chip=waitFind(app,^BOOL(AXUIElementRef e){
-            return contains(desc(e),fname)||contains(desc(e),stem);
-        },6);
-        if(!chip) return [@"chip_not_found:" stringByAppendingString:fname];
-        CFRelease(chip);
-    }
-    return nil;
+    return errMsg;
 }
 static void emit(NSDictionary *obj) {
     NSData *data=[NSJSONSerialization dataWithJSONObject:obj options:0 error:nil];
@@ -183,9 +234,36 @@ int main(int argc,const char *argv[]) { @autoreleasepool {
     NSString *cmd=@(argv[1]);
     if(!AXIsProcessTrusted()) return fail(@"Accessibility permission missing. Grant only the local worker/Terminal in System Settings, then restart worker.");
     NSArray *apps=[NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.google.GeminiMacOS"];
+    if(apps.count==0 && ([cmd isEqualToString:@"submit"] || [cmd isEqualToString:@"probe"])) {
+        NSTask *t=[NSTask new];
+        t.executableURL=[NSURL fileURLWithPath:@"/usr/bin/open"];
+        t.arguments=@[@"-a", @"Gemini"];
+        [t launchAndReturnError:nil];
+        NSDate *ldl=[NSDate dateWithTimeIntervalSinceNow:10];
+        do {
+            [NSThread sleepForTimeInterval:0.4];
+            apps=[NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.google.GeminiMacOS"];
+        } while(apps.count==0 && [ldl timeIntervalSinceNow]>0);
+    }
     if(apps.count!=1) return fail(@"Open Gemini desktop and sign in first; exactly one Gemini process required.");
     NSRunningApplication *a=apps[0]; AXUIElementRef app=AXUIElementCreateApplication(a.processIdentifier);
     AXUIElementSetMessagingTimeout(app,3.0);
+    if([cmd isEqualToString:@"submit"] || [cmd isEqualToString:@"probe"]) {
+        AXUIElementRef wcheck=win(app);
+        if(!wcheck) {
+            [a activateWithOptions:0];
+            NSTask *t=[NSTask new];
+            t.executableURL=[NSURL fileURLWithPath:@"/usr/bin/open"];
+            t.arguments=@[@"-a", @"Gemini"];
+            [t launchAndReturnError:nil];
+            NSDate *wdl=[NSDate dateWithTimeIntervalSinceNow:6];
+            do {
+                [NSThread sleepForTimeInterval:0.35];
+                wcheck=win(app);
+            } while(!wcheck && [wdl timeIntervalSinceNow]>0);
+        }
+        if(wcheck) CFRelease(wcheck);
+    }
     if([cmd isEqualToString:@"probe"]) {
         AXUIElementRef w=win(app); if(!w) return fail(@"No active Gemini window");
         emit(@{@"ok":@YES,@"window":S(attr(w,kAXTitleAttribute)),@"pid":@(a.processIdentifier)}); CFRelease(w); return 0;
@@ -297,16 +375,23 @@ int main(int argc,const char *argv[]) { @autoreleasepool {
     if(![filesArg isEqualToString:@"none"] && filesArg.length) {
         NSArray *paths=[filesArg componentsSeparatedByString:@"\t"];
         NSString *failStep=pasteFiles(app,a,field,paths);
-        if(prevApp && prevApp.processIdentifier!=a.processIdentifier) [prevApp activateWithOptions:0];
         if(failStep) {
+            if(prevApp && prevApp.processIdentifier!=a.processIdentifier) [prevApp activateWithOptions:0];
             CFRelease(field);
             return fail([@"Failed to attach input files: " stringByAppendingString:failStep]);
+        }
+        if([tool isEqualToString:@"none"] && prevApp && prevApp.processIdentifier!=a.processIdentifier) {
+            [prevApp activateWithOptions:0];
         }
     }
     if(![tool isEqualToString:@"none"]){
         CFRelease(field);
+        bringToFront(a, app);
         AXUIElementRef attach=waitFind(app,^BOOL(AXUIElementRef e){return [role(e) isEqualToString:@"AXButton"] && (contains(desc(e),@"附加")||contains(desc(e),@"Attach"));},8);
-        if(!press(attach))return fail(@"Cannot open tools menu");
+        if(!press(attach)) {
+            if(prevApp && prevApp.processIdentifier!=a.processIdentifier) [prevApp activateWithOptions:0];
+            return fail(@"Cannot open tools menu");
+        }
         BOOL image=[tool isEqualToString:@"image"];
         BOOL deep=[tool isEqualToString:@"deep_research"];
         AXUIElementRef item=waitFind(app,^BOOL(AXUIElementRef e){
@@ -314,13 +399,17 @@ int main(int argc,const char *argv[]) { @autoreleasepool {
             if(deep) return contains(desc(e),@"Deep Research")||contains(desc(e),@"深度研究");
             return image?(contains(desc(e),@"生成图片")||contains(desc(e),@"Generate image")||contains(desc(e),@"Create image")):(contains(desc(e),@"生成视频")||contains(desc(e),@"Generate video")||contains(desc(e),@"Create video"));
         },8);
-        if(!press(item))return fail(@"Requested tool unavailable in selected mode; nothing submitted");
+        if(!press(item)) {
+            if(prevApp && prevApp.processIdentifier!=a.processIdentifier) [prevApp activateWithOptions:0];
+            return fail(@"Requested tool unavailable in selected mode; nothing submitted");
+        }
         field=waitFind(app,^BOOL(AXUIElementRef e){
             NSString *d=desc(e);
             if(![role(e) isEqualToString:@"AXTextArea"])return NO;
             if(deep) return contains(d,@"研究")||contains(d,@"Research")||contains(d,@"问问 Gemini")||contains(d,@"Ask Gemini");
             return image?(contains(d,@"描述要创作的图片")||contains(d,@"Describe the image")):(contains(d,@"描述要创作的视频")||contains(d,@"Describe the video"));
         },12);
+        if(prevApp && prevApp.processIdentifier!=a.processIdentifier) [prevApp activateWithOptions:0];
         if(!field)return fail(@"Dedicated tool input not found; no task submitted");
     }
     AXError err=AXUIElementSetAttributeValue(field,kAXValueAttribute,(__bridge CFStringRef)prompt);
